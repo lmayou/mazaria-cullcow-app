@@ -67,6 +67,14 @@ def test_full_cycle():
     D = join(code_in(r))
     assert feed(D)["me"]["role"] == "driver"
     assert "error" in do(B, "add_driver", name="X", cin="??")
+    # owner sets today's price and a farm gate from the app (Google Maps link)
+    do(O, "set_price", price="22", pct="90")
+    assert not any(c["id"] == "price" for c in feed(O)["cards"])
+    do(O, "set_place", kind="farm", name="Mograne", where="https://www.google.com/maps/@35.21234,-6.21234,17z")
+    assert ("mograne", 35.21234, -6.21234) in E.cfg["farms"]
+    assert "error" in do(O, "set_place", kind="farm", name="x", where="near the well")
+    assert "22 DH/kg" in do(people["board"], "settings")["report"]["text"]
+    assert C.post("/api/action", headers=people["supervisor"], json={"action": "set_price", "params": {"price": 30}}).status_code == 403
     # manager posts -> vet approves -> butcher sees card
     M = people["manager"]
     pic = upload(M)
@@ -80,6 +88,7 @@ def test_full_cycle():
     assert C.get(vet_card["media"][0]["url"]).status_code == 200
     assert C.get(vet_card["media"][0]["url"].replace("s=", "s=x")).status_code == 403
     do(V, "vet_ok", lot=1)
+    assert E.lot(1)["reserve"] == 19.8                                  # 22 x 90 %
     lot_card = [c for c in feed(B)["cards"] if c["id"] == "lot1"][0]
     assert "20 000" in lot_card["body"]                     # credit line
     assert "max" not in do(B, "bid", lot=1, rate="45").get("message", "")  # 45 x 500 > credit

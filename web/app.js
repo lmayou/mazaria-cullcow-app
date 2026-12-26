@@ -13,16 +13,16 @@
     ar: { code: "دخل الكود اللي عطاتك MAZARIA", join: "دخول", menu: "القائمة", inbox: "الإشعارات", home: "الرئيسية",
       send: "صيفط", cancel: "إلغاء", close: "سد", nothing: "ما كاين والو دابا.", uploading: "كيتصيفط...",
       logout: "خروج", tools: "الأدوات", loc_off: "📍 شعل الموقع (السماح ديما) باش يتشارك أثناء الهزان.",
-      sure: "متأكد؟", offline: "ما كاينش الاتصال. غادي نعاودو.", pick: "اختار التصاور / الفيديو" },
+      sure: "متأكد؟", here: "استعمل الموقع ديالي دابا", offline: "ما كاينش الاتصال. غادي نعاودو.", pick: "اختار التصاور / الفيديو" },
     fr: { code: "Entrez le code reçu de MAZARIA", join: "Entrer", menu: "Menu", inbox: "Notifications", home: "Accueil",
       send: "Envoyer", cancel: "Annuler", close: "Fermer", nothing: "Rien pour le moment.", uploading: "Envoi...",
       logout: "Déconnexion", tools: "Outils", loc_off: "📍 Activez la localisation (« Toujours autoriser ») pour la partager pendant l'enlèvement.",
-      sure: "Sûr ?", offline: "Pas de connexion. Nouvel essai bientôt.", pick: "Choisir photos / vidéos" },
+      sure: "Sûr ?", here: "Utiliser ma position actuelle", offline: "Pas de connexion. Nouvel essai bientôt.", pick: "Choisir photos / vidéos" },
     en: { code: "Enter the code you received from MAZARIA", join: "Sign in", menu: "Menu", inbox: "Notifications",
       home: "Home", send: "Send", cancel: "Cancel", close: "Close", nothing: "Nothing to do right now.",
       uploading: "Uploading...", logout: "Sign out", tools: "Tools",
       loc_off: "📍 Turn location on (\"Allow all the time\") so it is shared during the pickup.",
-      sure: "Are you sure?", offline: "No connection. Retrying soon.", pick: "Choose photos / videos" },
+      sure: "Are you sure?", here: "Use my current location", offline: "No connection. Retrying soon.", pick: "Choose photos / videos" },
   };
   let lang = localStorage.getItem("lang") || (navigator.language || "ar").slice(0, 2);
   if (!UI[lang]) lang = "ar";
@@ -182,6 +182,9 @@
       if (f.type === "select") {
         html += `<select name="${esc(f.name)}" ${req}>${(f.options || []).map((o) =>
           `<option value="${esc(o.value)}" ${String(o.value) === String(f.value) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+      } else if (f.type === "location") {
+        html += `<input name="${esc(f.name)}" type="text" value="${val}" ${req} placeholder="35.12345, -6.12345">
+          <button type="button" class="btn secondary" data-locate="${esc(f.name)}" style="margin-top:6px;width:100%">📍 ${esc(u("here"))}</button>`;
       } else if (f.type === "textarea") {
         html += `<textarea name="${esc(f.name)}" ${req}>${val}</textarea>`;
       } else if (f.type === "files") {
@@ -198,6 +201,18 @@
       <button type="submit" class="btn primary" id="f-send">${esc(u("send"))}</button></div></form>`;
     openModal(html);
     $("#f-cancel").onclick = closeModal;
+    document.querySelectorAll("[data-locate]").forEach((b) => {
+      b.onclick = () => {
+        if (!navigator.geolocation) return toast("GPS?", true);
+        b.disabled = true; b.textContent = "📍 …";
+        navigator.geolocation.getCurrentPosition((pos) => {
+          const c = pos.coords;
+          $(`#frm [name="${b.dataset.locate}"]`).value = c.latitude.toFixed(6) + ", " + c.longitude.toFixed(6);
+          b.disabled = false; b.textContent = `📍 ±${Math.round(c.accuracy)} m`;
+        }, (e) => { b.disabled = false; b.textContent = "📍 " + u("here"); toast(e.message, true); },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      };
+    });
     let pending = 0;
     document.querySelectorAll("[data-files]").forEach((inp) => {
       inp.onchange = async () => {

@@ -72,6 +72,45 @@ CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 E.db.commit()
 
 
+# ---------------------------------------------------------------- settings set in the app (owner)
+def _kv(k, v=None):
+    if v is None:
+        r = E.q1("SELECT v FROM kv WHERE k=?", k)
+        return r["v"] if r else None
+    E.x("INSERT OR REPLACE INTO kv VALUES(?,?)", k, v)
+
+
+def load_settings():
+    """Price, farm gates and abattoirs live in the database (menu → Settings).
+    The .env values are only first-time defaults."""
+    if _kv("ref_price_kg") is not None:
+        E.cfg["ref_price_kg"] = float(_kv("ref_price_kg"))
+    if _kv("reserve_pct") is not None:
+        E.cfg["reserve_pct"] = float(_kv("reserve_pct"))
+    for key in ("farms", "abattoirs"):
+        if _kv(key) is not None:
+            E.cfg[key] = [tuple(x) for x in json.loads(_kv(key))]
+
+
+def save_places(key, places):
+    _kv(key, json.dumps([list(p) for p in places]))
+    E.cfg[key] = places
+
+
+def parse_point(text):
+    """'35.1234,-6.1234', a Google Maps link (…@35.1,-6.1… or …q=35.1,-6.1…) → (lat, lon)."""
+    m = re.search(r"(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)", str(text or ""))
+    if not m:
+        raise RuleError("Location not understood: use the 📍 button, or paste '35.12345,-6.12345' or a Google Maps link")
+    lat, lon = float(m[1]), float(m[2])
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise RuleError("Location out of range")
+    return lat, lon
+
+
+load_settings()
+
+
 def _secret():
     if os.getenv("APP_SECRET"):
         return os.getenv("APP_SECRET").encode()
@@ -479,6 +518,20 @@ def staff_cards(me):
                 cards.append(card(f"ml{l['id']}", f"🐄 #{l['id']} {l['farm'] or '-'} · tag {l['tag'] or '-'}",
                                   f"{st}{bids}{res}\n{l['description']}", media_list(E.media(l["id"])[:1]), acts))
     if r == "owner":
+        at = _kv("ref_price_at")
+        if not E.cfg["ref_price_kg"] or (at and E.now() - E.dt(at) > timedelta(days=7)):
+            cards.insert(0, card("price", "💲 Update the reference price per kg",
+                                 f"Current: {rate(E.cfg['ref_price_kg']) + ' DH/kg, set ' + fmt(at) if E.cfg['ref_price_kg'] else 'not set'}"
+                                 "\nIt sets the automatic minimum price of new cows.",
+                                 actions=[act("set_price", "Update", fields=[
+                                     fld("price", "DH/kg (live weight)", "number", value=E.cfg["ref_price_kg"] or None)])],
+                                 tone="warn"))
+        if not E.cfg["farms"]:
+            cards.insert(0, card("gates", "📍 Record the farm gates",
+                                 "Needed for automatic arrival times and carcass returns. Stand at each gate and tap 📍.",
+                                 actions=[act("set_place", "Record a gate", {"kind": "farm"}, [
+                                     fld("name", "Farm", "select", options=opts([(f, f) for f in ("bergha", "khlot", "mograne")])),
+                                     fld("where", "Location", "location")])], tone="warn"))
         for l in E.q("SELECT * FROM lots WHERE status='no_sale' AND closed_at>=?", E.ts(E.now() - timedelta(days=3))):
             if E.latest_bids(l["id"]):
                 cards.insert(0, card(f"ns{l['id']}", f"⚠️ Cow #{l['id']}: no bid above reserve",
@@ -546,6 +599,7 @@ def menu_for(me):
         m.append(dict(action="track", label="📍 Pickup route", fields=[fld("lot", "Cow #", "number")]))
     if me.has("supervisor", "board"):
         m.append(dict(action="staff", label="👥 Staff"))
+        m.append(dict(action="settings", label="⚙️ Settings"))
         if r == "board":
             m.append(dict(action="cash", label="💰 Cash per cashier", fields=[fld("day", "Day (YYYY-MM-DD)", required=False)]))
     if r == "owner":
@@ -566,7 +620,19 @@ def menu_for(me):
                   fld("driver", "Employee", "select", options=opts((d["id"], f"{d['name']} ({E.butcher(d['butcher_id'])['name']})")
                                                                   for d in E.drivers())),
                   fld("status", "Status", "select", options=opts([("blocked", "Block"), ("active", "Unblock")]))]),
-              dict(action="invite_codes", label="🔑 Unused invite codes")]
+              dict(action="invite_codes", label="🔑 Unused invite codes"),
+              dict(action="set_price", label="💲 Today's price per kg", fields=[
+                  fld("price", "Reference live-weight price (DH/kg)", "number", value=E.cfg["ref_price_kg"] or None),
+                  fld("pct", "Automatic minimum price (% of it)", "number", required=False,
+                      value=round(E.cfg["reserve_pct"] * 100))]),
+              dict(action="set_place", label="📍 Set a farm gate / abattoir", fields=[
+                  fld("kind", "What", "select", options=opts([("farm", "Farm gate"), ("abattoir", "Abattoir")]), value="farm"),
+                  fld("name", "Name (e.g. bergha)"),
+                  fld("where", "Location: stand there and tap 📍, or paste coordinates / Google Maps link", "location")]),
+              dict(action="remove_place", label="🗑 Remove a farm / abattoir", fields=[
+                  fld("kind", "What", "select", options=opts([("farm", "Farm"), ("abattoir", "Abattoir")]), value="farm"),
+                  fld("name", "Name", "select", options=opts((n, n) for n, _, _ in E.cfg["farms"] + E.cfg["abattoirs"]))]),
+              dict(action="settings_owner", label="⚙️ Settings")]
     m.append(dict(action="language", label="🌐 Language / اللغة", fields=[
         fld("lang", "", "select", options=opts([("ar", "الدارجة"), ("fr", "Français"), ("en", "English")]), value=me.lang)]))
     return m
@@ -1299,6 +1365,69 @@ def a_invite_codes(me, p):
     return report("🔑 Unused invite codes", "\n".join(lines) or "All codes used.")
 
 
+def settings_text():
+    price = E.cfg["ref_price_kg"]
+    when = _kv("ref_price_at")
+    lines = [f"Reference price: {rate(price) + ' DH/kg' if price else 'NOT SET'}"
+             + (f" (set {fmt(when)})" if when else ""),
+             f"Automatic minimum price: {round(E.cfg['reserve_pct'] * 100)}% of it"
+             + (f" = {rate(round(price * E.cfg['reserve_pct'], 1))} DH/kg" if price else ""),
+             "", "Farm gates:"]
+    lines += [f"• {n}: {a:.5f}, {b:.5f}" for n, a, b in E.cfg["farms"]] or ["• none yet"]
+    lines += ["", "Abattoirs:"] + ([f"• {n}: {a:.5f}, {b:.5f}" for n, a, b in E.cfg["abattoirs"]] or ["• none"])
+    return "\n".join(lines)
+
+
+@action("settings", "supervisor", "board")
+def a_settings(me, p):
+    return report("⚙️ Settings", settings_text())
+
+
+@action("settings_owner", "owner-only")
+def a_settings_owner(me, p):
+    return report("⚙️ Settings", settings_text())
+
+
+@action("set_price", "owner-only")
+def a_set_price(me, p):
+    price = parse_rate(str(P(p, "price")))
+    old = E.cfg["ref_price_kg"]
+    _kv("ref_price_kg", str(price))
+    _kv("ref_price_at", E.ts())
+    E.cfg["ref_price_kg"] = price
+    if p.get("pct") not in (None, ""):
+        pct = P(p, "pct", float)
+        if not 50 <= pct <= 100:
+            raise RuleError("Minimum price must be between 50 and 100 % of the reference price")
+        _kv("reserve_pct", str(pct / 100))
+        E.cfg["reserve_pct"] = pct / 100
+    E.audit(me.actor, "set_ref_price", old=old, new=price, pct=E.cfg["reserve_pct"])
+    return {"message": f"Reference price {rate(price)} DH/kg. New cows get a minimum of "
+                       f"{rate(round(price * E.cfg['reserve_pct'], 1))} DH/kg (cows already open keep theirs)."}
+
+
+@action("set_place", "owner-only")
+def a_set_place(me, p):
+    key = "abattoirs" if P(p, "kind") == "abattoir" else "farms"
+    name = re.sub(r"[^a-z0-9_-]", "", P(p, "name").strip().lower().replace(" ", "-"))
+    if not name:
+        raise RuleError("Name needed (e.g. bergha)")
+    lat, lon = parse_point(P(p, "where"))
+    places = [x for x in E.cfg[key] if x[0] != name] + [(name, lat, lon)]
+    save_places(key, places)
+    E.audit(me.actor, "set_place", kind=key, name=name, lat=lat, lon=lon)
+    return {"message": f"✅ {name}: {lat:.5f}, {lon:.5f} saved."}
+
+
+@action("remove_place", "owner-only")
+def a_remove_place(me, p):
+    key = "abattoirs" if P(p, "kind") == "abattoir" else "farms"
+    name = P(p, "name")
+    save_places(key, [x for x in E.cfg[key] if x[0] != name])
+    E.audit(me.actor, "remove_place", kind=key, name=name)
+    return {"message": f"Removed {name}."}
+
+
 @action("language", *ROLES, "butcher", "driver")
 def a_language(me, p):
     lang = P(p, "lang")
@@ -1356,10 +1485,7 @@ def tick():
 
 
 def kv(k, v=None):
-    if v is None:
-        r = E.q1("SELECT v FROM kv WHERE k=?", k)
-        return r["v"] if r else None
-    E.x("INSERT OR REPLACE INTO kv VALUES(?,?)", k, v)
+    return _kv(k, v)
 
 
 def weekly_text():
