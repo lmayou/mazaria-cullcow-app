@@ -73,6 +73,12 @@ def test_full_cycle():
     do(O, "set_place", kind="farm", name="Mograne", where="https://www.google.com/maps/@35.21234,-6.21234,17z")
     assert ("mograne", 35.21234, -6.21234) in E.cfg["farms"]
     assert "error" in do(O, "set_place", kind="farm", name="x", where="near the well")
+    do(O, "set_place", kind="abattoir", name="Larache", where="35.19,-6.15")
+    menu = {m["action"]: m for m in feed(O)["menu"]}
+    labels = [o["label"] for o in menu["remove_place"]["fields"][0]["options"]]
+    assert any("larache (abattoir)" in x for x in labels) and any("mograne (farm gate)" in x for x in labels)
+    do(O, "remove_place", place="abattoir:larache")
+    assert not E.cfg["abattoirs"] and ("mograne", 35.21234, -6.21234) in E.cfg["farms"]
     assert "22 DH/kg" in do(people["board"], "settings")["report"]["text"]
     assert C.post("/api/action", headers=people["supervisor"], json={"action": "set_price", "params": {"price": 30}}).status_code == 403
     # manager posts -> vet approves -> butcher sees card

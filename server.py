@@ -643,8 +643,9 @@ def menu_for(me):
                   fld("name", "Name (e.g. bergha)"),
                   fld("where", "Location: stand there and tap 📍, or paste coordinates / Google Maps link", "location")]),
               dict(action="remove_place", label="🗑 Remove a farm / abattoir", fields=[
-                  fld("kind", "What", "select", options=opts([("farm", "Farm"), ("abattoir", "Abattoir")]), value="farm"),
-                  fld("name", "Name", "select", options=opts((n, n) for n, _, _ in E.cfg["farms"] + E.cfg["abattoirs"]))]),
+                  fld("place", "Which one", "select", options=opts(
+                      [(f"farm:{n}", f"🏠 {n} (farm gate)") for n, _, _ in E.cfg["farms"]] +
+                      [(f"abattoir:{n}", f"🔪 {n} (abattoir)") for n, _, _ in E.cfg["abattoirs"]]))]),
               dict(action="settings_owner", label="⚙️ Settings")]
     m.append(dict(action="language", label="🌐 Language / اللغة", fields=[
         fld("lang", "", "select", options=opts([("ar", "الدارجة"), ("fr", "Français"), ("en", "English")]), value=me.lang)]))
@@ -1434,8 +1435,10 @@ def a_set_place(me, p):
 
 @action("remove_place", "owner-only")
 def a_remove_place(me, p):
-    key = "abattoirs" if P(p, "kind") == "abattoir" else "farms"
-    name = P(p, "name")
+    kind, _, name = P(p, "place").partition(":")
+    if not name:
+        raise RuleError("Nothing to remove")
+    key = "abattoirs" if kind == "abattoir" else "farms"
     save_places(key, [x for x in E.cfg[key] if x[0] != name])
     E.audit(me.actor, "remove_place", kind=key, name=name)
     return {"message": f"Removed {name}."}
