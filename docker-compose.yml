@@ -1,0 +1,7 @@
+services:
+  reforme:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8080:8080"]   # put reforme.mazaria.app in front (Caddy/Nginx, HTTPS)
+    volumes: ["./data:/data"]
+    restart: unless-stopped

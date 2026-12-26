@@ -1,0 +1,20 @@
+{
+  "name": "mazaria-cullcow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MAZARIA cull-cow sales app (Android wrapper around the web screens)",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1"
+  }
+}

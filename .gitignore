@@ -1,0 +1,7 @@
+node_modules/
+data/
+__pycache__/
+.pytest_cache/
+*.db
+.env
+android/app/google-services.json

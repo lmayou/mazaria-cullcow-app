@@ -1,0 +1,18 @@
+{
+  "appId": "com.mazaria.cullcow",
+  "appName": "MAZARIA Réforme",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": false,
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}

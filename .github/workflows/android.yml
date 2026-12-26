@@ -1,0 +1,89 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "android/**", "resources/**", "package.json", "capacitor.config.json", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: npm ci
+
+      - name: Server address (secret SERVER_URL, optional)
+        env:
+          SERVER_URL: ${{ secrets.SERVER_URL }}
+        run: |
+          if [ -n "$SERVER_URL" ]; then sed -i "s#https://reforme.mazaria.app#${SERVER_URL%/}#" web/config.js; fi
+          grep MAZARIA_SERVER web/config.js
+
+      - name: Firebase push (secret GOOGLE_SERVICES_JSON, optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            sed -i 's/MAZARIA_PUSH = false/MAZARIA_PUSH = true/' web/config.js
+            echo "Push notifications: ON"
+          else
+            echo "Push notifications: off (no GOOGLE_SERVICES_JSON secret)"
+          fi
+
+      - name: App icon
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#1f5a3c' --splashBackgroundColor '#1f5a3c'
+
+      - name: Copy screens into the app
+        run: npx cap sync android
+
+      - name: Build signed APK
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then export KEYSTORE_PASSWORD="$(cat android/keystore/password.txt)"; fi
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../mazaria-cullcow.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mazaria-cullcow-${{ github.run_number }}
+          path: mazaria-cullcow.apk
+
+      - name: Publish as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-v1.0.${{ github.run_number }}
+          name: App 1.0.${{ github.run_number }}
+          files: mazaria-cullcow.apk
+
+      - name: Send to the server's download page (secrets SERVER_URL + APK_UPLOAD_TOKEN, optional)
+        env:
+          SERVER_URL: ${{ secrets.SERVER_URL }}
+          APK_UPLOAD_TOKEN: ${{ secrets.APK_UPLOAD_TOKEN }}
+        run: |
+          if [ -n "$SERVER_URL" ] && [ -n "$APK_UPLOAD_TOKEN" ]; then
+            curl -fsS -X POST "${SERVER_URL%/}/api/admin/apk" -H "X-Upload-Token: $APK_UPLOAD_TOKEN" \
+              -H "X-App-Version: 1.0.${{ github.run_number }}" -F "file=@mazaria-cullcow.apk"
+            echo "Uploaded to ${SERVER_URL%/}/download"
+          else
+            echo "Skipped: set SERVER_URL and APK_UPLOAD_TOKEN secrets to publish on the server"
+          fi
+
+permissions:
+  contents: write
