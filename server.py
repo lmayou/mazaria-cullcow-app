@@ -29,6 +29,19 @@ from fastapi.staticfiles import StaticFiles
 from engine import ROLES, Engine, RuleError, parse_amount, parse_places, parse_rate
 from texts import tr
 
+def _load_env_file():
+    """Read .env next to this file (KEY=value, # comments allowed) without overriding real environment variables."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(path):
+        return
+    for line in open(path, encoding="utf-8"):
+        line = line.split(" #")[0].split("\t#")[0].strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_env_file()
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 log = logging.getLogger("cullcow")
 
@@ -1735,4 +1748,4 @@ if __name__ == "__main__":
         print(f"Owner login code: {code}")
     else:
         import uvicorn
-        uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")))
+        uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8095")))

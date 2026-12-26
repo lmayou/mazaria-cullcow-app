@@ -1,0 +1,13 @@
+[Unit]
+Description=MAZARIA Reforme (cull-cow sales app)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/reforme
+ExecStart=/opt/reforme/.venv/bin/python server.py serve
+Environment=TZ=Africa/Casablanca
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

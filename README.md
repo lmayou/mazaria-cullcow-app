@@ -11,15 +11,21 @@ The server decides what each person sees (cards, buttons, forms), so most change
 ## 1. Server on the GEX45 (once, ~20 min)
 
 1. DNS at Genious: an `A` record `reforme.mazaria.app` → the GEX45's IP address.
-2. On the server:
+2. On the server (runs as a normal service on `127.0.0.1:8095`, no Docker needed):
    ```
    git clone https://github.com/lmayou/mazaria-cullcow-app /opt/reforme && cd /opt/reforme
-   cp .env.example .env && nano .env      # only APK_UPLOAD_TOKEN to fill in
-   mkdir -p data && docker compose up -d --build
+   cp -n .env.example .env                 # then put APK_UPLOAD_TOKEN in it
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+   mkdir -p data                           # Firebase key goes in data/firebase-service-account.json
+   cp reforme.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now reforme
+   curl -s localhost:8095/health
    ```
-3. Point `reforme.mazaria.app` (HTTPS) to `127.0.0.1:8080` in the reverse proxy already used for the other mazaria.app sites.
-4. Create your owner login code: `docker compose exec reforme python server.py owner "Ayoub"`.
+   Updates later: `cd /opt/reforme && git pull && systemctl restart reforme`. Logs: `journalctl -u reforme -f`.
+3. Point `reforme.mazaria.app` (HTTPS) to `127.0.0.1:8095` in the reverse proxy already used for the other mazaria.app sites.
+4. Create your owner login code: `cd /opt/reforme && .venv/bin/python server.py owner "Ayoub"`.
 5. Open `https://reforme.mazaria.app` and type the code. In the menu, set **Today's price per kg** and record each **farm gate** (stand at the gate and tap 📍). Everyone else is added from the app (menu → Add staff / Add a butcher), and each person gets a 6-character code.
+
+(Docker is also possible: `docker compose up -d --build`, port 8080.)
 
 ## 2. Android app (GitHub builds it)
 
