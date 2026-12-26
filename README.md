@@ -14,12 +14,12 @@ The server decides what each person sees (cards, buttons, forms), so most change
 2. On the server:
    ```
    git clone https://github.com/lmayou/mazaria-cullcow-app /opt/reforme && cd /opt/reforme
-   cp .env.example .env && nano .env      # farm gate GPS, reference price, APK_UPLOAD_TOKEN
+   cp .env.example .env && nano .env      # only APK_UPLOAD_TOKEN to fill in
    mkdir -p data && docker compose up -d --build
    ```
 3. Point `reforme.mazaria.app` (HTTPS) to `127.0.0.1:8080` in the reverse proxy already used for the other mazaria.app sites.
 4. Create your owner login code: `docker compose exec reforme python server.py owner "Ayoub"`.
-5. Open `https://reforme.mazaria.app` and type the code. Everyone else is added from the app (menu → Add staff / Add a butcher), and each person gets a 6-character code.
+5. Open `https://reforme.mazaria.app` and type the code. In the menu, set **Today's price per kg** and record each **farm gate** (stand at the gate and tap 📍). Everyone else is added from the app (menu → Add staff / Add a butcher), and each person gets a 6-character code.
 
 ## 2. Android app (GitHub builds it)
 
