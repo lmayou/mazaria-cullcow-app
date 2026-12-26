@@ -633,6 +633,8 @@ def menu_for(me):
                   fld("driver", "Employee", "select", options=opts((d["id"], f"{d['name']} ({E.butcher(d['butcher_id'])['name']})")
                                                                   for d in E.drivers())),
                   fld("status", "Status", "select", options=opts([("blocked", "Block"), ("active", "Unblock")]))]),
+              dict(action="roles", label="👥 Roles & people"),
+              dict(action="add_planned", label="➕ Create codes for everyone planned (staff & board)"),
               dict(action="invite_codes", label="🔑 Unused invite codes"),
               dict(action="set_price", label="💲 Today's price per kg", fields=[
                   fld("price", "Reference live-weight price (DH/kg)", "number", value=E.cfg["ref_price_kg"] or None),
@@ -1400,6 +1402,84 @@ def a_settings(me, p):
 @action("settings_owner", "owner-only")
 def a_settings_owner(me, p):
     return report("⚙️ Settings", settings_text())
+
+
+ROLE_INFO = [
+    ("owner", "Owner", "Everything: butchers, staff, secret minimum prices, overrides, refund decisions, settings."),
+    ("supervisor", "Supervisor (money)", "Cash held by each cashier, banking, deposits in and out, all reports and alerts. "
+     "Cannot set prices, override sales, approve refunds or add butchers."),
+    ("cashier", "Cashier", "Weight vs butcher credit before loading, payment, weighbridge ticket photo, balances, deposit "
+     "top-ups (in only). Never sees minimum prices or losing bids."),
+    ("manager", "Farm manager", "Posts cull cows for his farm(s), reports no-shows and deaths, sees his farms' cows."),
+    ("vet", "Vet", "Approves or refuses every cow before butchers see it (fit for slaughter, no drug withdrawal); checks "
+     "returned carcasses and seizure certificates before any refund."),
+    ("guard", "Gate guard", "Sees who is coming (name, CIN, plate), records entry; checks the ear tag on the truck and records "
+     "exit. Own farm only, never prices."),
+    ("controller", "Controller", "Independent witness of weighing and loading, spot checks with photos, reads all reports. "
+     "Changes nothing. Own farm(s)."),
+    ("board", "Board (read-only)", "Every report and record, daily cash report, Sunday summary. Changes nothing."),
+]
+
+# names agreed for each role (8–14 Dec 2026); farms as used in the app
+PLANNED = [
+    ("supervisor", "Khawla", ""),
+    ("cashier", "Omar Radi", ""),
+    ("manager", "Daoud", "bergha,khlot"),
+    ("manager", "Brahim Ghramez", "bergha,khlot"),
+    ("manager", "Rachid Jellali", "mograne"),
+    ("vet", "Dr Ben Fettah", ""),
+    ("controller", "Zakaria", "bergha,khlot"),
+    ("controller", "Abdeltif Sghir", "mograne"),
+    ("board", "Lalla Fadoua", ""),
+    ("board", "Moulay Youssef", ""),
+    ("board", "Lalla Houda", ""),
+]
+
+
+def _norm(x):
+    return re.sub(r"[^a-z]", "", (x or "").lower())
+
+
+def staff_status(name, role):
+    for st in E.staff_list():
+        if _norm(st["name"]) == _norm(name) and st["status"] == "active":
+            state = "✅ in the app" if st["tg_id"] else f"⏳ code {st['invite_code']} not used yet"
+            return state + ("" if st["role"] == role else f" (currently as {st['role']})")
+    return "➖ not added yet"
+
+
+@action("roles", "owner-only")
+def a_roles(me, p):
+    out = []
+    for role, title, desc in ROLE_INFO:
+        out.append(f"■ {title}\n{desc}")
+        if role == "owner":
+            out.append(f"   • {me.name} ✅")
+        names = [(n, f) for r, n, f in PLANNED if r == role]
+        extra = [st for st in E.staff_list() if st["role"] == role and st["status"] == "active"
+                 and _norm(st["name"]) not in {_norm(n) for n, _ in names}]
+        for n, f in names:
+            out.append(f"   • {n}{' (' + f + ')' if f else ''} — {staff_status(n, role)}")
+        for st in extra:
+            out.append(f"   • {st['name']}{' (' + st['farm'] + ')' if st['farm'] else ''} — "
+                       f"{'✅ in the app' if st['tg_id'] else '⏳ code ' + (st['invite_code'] or '-')}")
+        if role == "guard" and not extra:
+            out.append("   • names still to come (one per farm gate)")
+        out.append("")
+    out.append("Butchers and their pickup employees are listed under 🔪 Butchers and 👷 Pickup employees.")
+    return report("👥 Roles & people", "\n".join(out))
+
+
+@action("add_planned", "owner-only")
+def a_add_planned(me, p):
+    lines = []
+    for role, name, farms in PLANNED:
+        if staff_status(name, role).startswith("➖"):
+            sid, code = E.add_staff(role, name, farms, me.actor)
+            lines.append(f"{name} ({role}{', ' + farms if farms else ''}): {code}")
+    return report("🔑 Codes created", "\n".join(lines) + "\n\nSend each person their code. They open "
+                  f"{PUBLIC() or 'the app'} (or install the app from /download) and type it." if lines
+                  else "Everyone planned is already added. Unused codes: menu → 🔑 Unused invite codes.")
 
 
 @action("set_price", "owner-only")

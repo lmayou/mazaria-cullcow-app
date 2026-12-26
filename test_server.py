@@ -58,6 +58,13 @@ def test_full_cycle():
                               ("board", "Lalla Fadoua", "")]:
         people[role] = join(code_in(do(O, "add_staff", role=role, name=name, farms=farms)))
         assert feed(people[role])["me"]["role"] == role
+    # roles screen (owner only) lists people agreed for each role and who is already in the app
+    txt = do(O, "roles")["report"]["text"]
+    assert "Khawla" in txt and "✅ in the app" in txt and "Rachid Jellali (mograne) — ➖ not added yet" in txt
+    assert C.post("/api/action", headers=people["supervisor"], json={"action": "roles", "params": {}}).status_code == 403
+    rep = do(O, "add_planned")["report"]["text"]
+    assert "Rachid Jellali (manager, mograne)" in rep and "Khawla" not in rep        # already added above
+    assert "Everyone planned" in do(O, "add_planned")["report"]["text"]
     # butcher + deposit + driver
     B = join(code_in(do(O, "add_butcher", name="Hassan", phone="0600", cin="K11111", lang="ar")))
     assert "مرحبا" in feed(B)["welcome"]
